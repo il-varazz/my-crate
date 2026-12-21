@@ -1,14 +1,19 @@
 <!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>My Crate</title>
+<link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;700&display=swap" rel="stylesheet">
 <style>
-:root{--bg:#eef0f2;--card:#fff;--ink:#15161a;--line:#c5c8ce}
-@media(prefers-color-scheme:dark){:root{--bg:#1c1e24;--card:#282b33;--ink:#f1f2f4;--line:#565b68}}
-*{box-sizing:border-box}body{margin:0 auto;max-width:640px;padding:12px;background:var(--bg);color:var(--ink);font:16px system-ui,sans-serif}
-h1{font-size:28px;margin:4px 0 12px}button,input,.file{font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:8px;padding:10px;margin:3px 2px}
-input{width:100%}input.s{width:6.5em}
-.rec{display:flex;gap:10px;background:var(--card);border-radius:8px;padding:8px;margin:8px 0}.rec img{width:64px;height:64px;object-fit:cover}
-.tag{border-left:12px solid var(--c);padding:6px 9px;font-size:14px}.tag.on{background:var(--c);color:var(--t)}
-.trk{border-top:1px solid var(--line);padding:10px 0}video,iframe{width:100%;border:0;border-radius:8px}iframe{aspect-ratio:16/9}
-#msg{min-height:1.4em}small{opacity:.75}
+:root{color-scheme:light;--bg:#f7f7f8;--card:#fff;--ink:#141418;--line:#d4d5da}
+*{box-sizing:border-box}body{margin:0 auto;max-width:640px;padding:16px;background:var(--bg);color:var(--ink);font:500 16px 'Chakra Petch',sans-serif}
+h1{font-size:34px;margin:4px 0}h2{font-size:22px}
+textarea{width:100%}button,input,textarea,.file{font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:14px;padding:11px;margin:3px 2px;min-height:44px}
+input{width:100%}input.s{width:6.5em}hr{border:0;border-top:1px solid var(--line);margin:16px 0}
+#scan{width:100%;background:var(--ink);color:#fff;font-size:18px;min-height:54px}
+.tag{border-radius:22px;border-left:12px solid var(--c);font-size:14px}.tag.on{background:var(--c);color:var(--t);border-color:var(--c)}
+.rec{display:flex;gap:10px;background:var(--card);border-radius:14px;padding:8px;margin:8px 0;cursor:pointer}.rec img{width:64px;height:64px;object-fit:cover;border-radius:8px}
+#list{display:grid;grid-template-columns:1fr 1fr;gap:14px 12px}#list p{grid-column:1/-1;margin:8px 0 0}
+#list .rec{display:block;margin:0;padding:0;background:none;min-width:0;overflow-wrap:anywhere}
+#list .rec img{width:100%;height:auto;aspect-ratio:1;padding:8px;background:var(--c,#d4d5da);border-radius:14px;margin-bottom:4px}
+.trk{background:var(--card);border-radius:14px;padding:12px;margin:10px 0}video,iframe{width:100%;border:0;border-radius:14px}iframe{aspect-ratio:16/9}
+#msg{min-height:1.4em;margin:6px 0}small{opacity:.75}
 </style></head><body><h1>My Crate</h1><p id="msg" role="status"></p><main id="app"></main>
 <script>
 const TAGS=[['Low Energy','#1e63d6','#fff'],['Rolling Grooves','#1d8a45','#fff'],['Heavy Sounds','#c92a2a','#fff'],['Hypnotic Sounds','#000','#fff'],['Peak Time/Breaks','#f2c500','#000'],['Closing Tracks','#e75a9b','#000']];
@@ -32,11 +37,11 @@ function home(){
  stop();
  if(!token){app.innerHTML=`<p>Paste your Discogs personal access token. It is saved only on this phone.</p><input id="tk" type="password"><button id="ok">Save token</button>`;
   $('#ok').onclick=()=>{token=$('#tk').value.trim();localStorage.token=token;home()};return}
- app.innerHTML=`<button id="scan">Scan barcode</button><input id="num" placeholder="Barcode, catalogue number or title"><button id="find">Search Discogs</button><div id="res"></div><hr>
+ app.innerHTML=`<button id="scan">Scan barcode</button><input id="num" placeholder="Barcode, catalogue number or title"><button id="find">Search Discogs</button><button id="man">Add manually</button><div id="res"></div><hr>
  <input id="q" placeholder="Search my crate" value="${esc(q)}"><div>${chips(filt,'data-f')}</div>
  BPM <input class="s" id="lo" type="number" placeholder="from" value="${lo}"> <input class="s" id="hi" type="number" placeholder="to" value="${hi}">
  <div id="list"></div><button id="exp">Save backup</button><label class="file">Restore backup<input type="file" id="imp" accept=".json" hidden></label><button id="out">Change token</button>`;
- $('#scan').onclick=scan;$('#find').onclick=()=>search($('#num').value.trim());
+ $('#scan').onclick=scan;$('#man').onclick=manual;$('#find').onclick=()=>search($('#num').value.trim());
  $('#q').oninput=e=>{q=e.target.value;list()};$('#lo').oninput=e=>{lo=e.target.value;list()};$('#hi').oninput=e=>{hi=e.target.value;list()};
  app.querySelectorAll('[data-f]').forEach(b=>b.onclick=()=>{const n=TAGS[b.dataset.f][0];filt.has(n)?filt.delete(n):filt.add(n);b.classList.toggle('on');list()});
  $('#exp').onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(recs)],{type:'application/json'}));a.download='crate-backup.json';a.click()};
@@ -51,10 +56,26 @@ function list(){
   if(q&&!all.includes(q.toLowerCase()))continue;
   const hits=r.tracks.filter(t=>(!filt.size||t.tags.some(x=>filt.has(x)))&&(!lo||t.bpm>=+lo)&&(!hi||(t.bpm&&t.bpm<=+hi)));
   if(filtering&&!hits.length)continue;n++;
-  html+=`<div class="rec" data-id="${r.id}" tabindex="0"><img src="${esc(r.thumb)}" alt=""><div><b>${esc(r.title)}</b><br><small>${esc(r.label)} ${esc(r.catno)}</small>${filtering?hits.map(t=>`<br>${esc(t.pos)} ${esc(t.title)} ${t.bpm?'('+t.bpm+' BPM)':''}`).join(''):''}</div></div>`;
+  const tg=TAGS.find(g=>r.tracks.some(t=>t.tags.includes(g[0])));
+  html+=`<div class="rec" style="--c:${tg?tg[1]:'#d4d5da'}" data-id="${r.id}" tabindex="0"><img src="${esc(r.thumb)}" alt=""><div><b>${esc(r.title)}</b><br><small>${esc(r.label)} ${esc(r.catno)}</small>${filtering?hits.map(t=>`<br>${esc(t.pos)} ${esc(t.title)} ${t.bpm?'('+t.bpm+' BPM)':''}`).join(''):''}</div></div>`;
  }
  $('#list').innerHTML=`<p>${n} of ${recs.length} records</p>`+html;
  $('#list').querySelectorAll('[data-id]').forEach(d=>d.onclick=()=>open_(+d.dataset.id));
+}
+const DISC='data:image/svg+xml,'+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><circle cx="50" cy="50" r="48" fill="#222"/><circle cx="50" cy="50" r="17" fill="#fff"/><circle cx="50" cy="50" r="3" fill="#222"/></svg>');
+function manual(){
+ stop();say('');
+ app.innerHTML=`<button id="back">Back to crate</button><h2>Add manually</h2><label>Title (or a note such as "white label, red stamp")<input id="mt"></label><label>Label (optional)<input id="ml"></label><label>Catalogue number (optional)<input id="mc"></label><label>Tracks, one per line, for example "A1 Untitled"<textarea id="mk" rows="5">A1\nB1</textarea></label><button id="ms">Add to crate</button>`;
+ $('#back').onclick=home;
+ $('#ms').onclick=()=>{
+  const title=$('#mt').value.trim();if(!title)return say('Type a title first.');
+  const tracks=$('#mk').value.split('\n').map(x=>x.trim()).filter(Boolean).map((x,i)=>{const m=x.match(/^([A-H]\d)(?:\s+|$)(.*)/i);return{pos:m?m[1].toUpperCase():String(i+1),title:m?m[2]:x,bpm:'',tags:[]}});
+  if(!tracks.length)return say('Add at least one track.');
+  const id=-Date.now();
+  recs.unshift({id,title,label:$('#ml').value.trim(),catno:$('#mc').value.trim(),thumb:DISC,hd:1,videos:[],tracks});
+  save();say('Added.');open_(id);
+ };
+ scrollTo(0,0);
 }
 async function scan(){
  if(!('BarcodeDetector'in window))return say('This browser cannot scan. Open the app in Chrome, or type the number.');
@@ -82,7 +103,7 @@ async function add(id,s){
  say('Adding…');
  try{
   const r=await api('/releases/'+id);
-  recs.unshift({id,title:s.title,label:r.labels?.[0]?.name||'',catno:r.labels?.[0]?.catno||'',thumb:s.thumb,
+  recs.unshift({id,title:s.title,label:r.labels?.[0]?.name||'',catno:r.labels?.[0]?.catno||'',thumb:s.cover_image||s.thumb,hd:1,
    videos:(r.videos||[]).map(v=>({uri:v.uri,title:v.title})),
    tracks:r.tracklist.filter(t=>t.type_=='track').map(t=>({pos:t.position,title:t.title,bpm:'',tags:[]}))});
   save();say('Added.');open_(id);
@@ -93,9 +114,10 @@ function open_(id){
  app.innerHTML=`<button id="back">Back to crate</button><h2>${esc(r.title)}</h2><div id="pl"></div>`+
  r.tracks.map((t,i)=>`<div class="trk" data-i="${i}"><b>${esc(t.pos)} ${esc(t.title)}</b><br>BPM <input class="s" type="number" value="${t.bpm}"><button class="tp">Tap tempo</button><div>${chips(new Set(t.tags),'data-t')}</div></div>`).join('')+'<button id="del">Remove record</button>';
  const play=()=>{const vid=r.videos[v],m=vid?.uri.match(/(?:v=|youtu\.be\/)([\w-]{11})/);
-  $('#pl').innerHTML=m?`<iframe src="https://www.youtube.com/embed/${m[1]}" allow="encrypted-media;fullscreen" title="Player"></iframe><small>${esc(vid.title)} (${v+1} of ${r.videos.length})</small><br><button id="pv">Previous</button><button id="nx">Next</button>`:'<p>No video on Discogs for this one.</p>';
+  $('#pl').innerHTML=m?`<iframe src="https://www.youtube.com/embed/${m[1]}" allow="encrypted-media;fullscreen" title="Player"></iframe><small>${esc(vid.title)} (${v+1} of ${r.videos.length})</small><br><button id="pv">Previous</button><button id="nx">Next</button>`:'<p>No video for this one.</p>';
   if(m){const go=n=>{v=(v+n+r.videos.length)%r.videos.length;play()};$('#pv').onclick=()=>go(-1);$('#nx').onclick=()=>go(1)}};
  play();scrollTo(0,0);
+ if(!r.hd)api('/releases/'+id).then(x=>{if(x.images?.[0]?.uri){r.thumb=x.images[0].uri;r.hd=1;save()}}).catch(()=>{});
  $('#back').onclick=()=>{say('');home()};
  $('#del').onclick=()=>{if(confirm('Remove this record and its tags?')){recs=recs.filter(x=>x!==r);save();home()}};
  app.querySelectorAll('.trk').forEach(el=>{const t=r.tracks[el.dataset.i],inp=el.querySelector('input'),key=id+':'+el.dataset.i;
