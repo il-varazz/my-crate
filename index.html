@@ -25,8 +25,9 @@ select{font:inherit;min-height:44px;border-radius:14px;border:1px solid var(--li
 header{display:flex;align-items:center;gap:10px}header,#app,#msg:not(:empty){background:#f7f7f8cc;border-radius:14px;padding:8px}
 #menu{position:fixed;z-index:3;top:0;bottom:0;left:0;width:250px;background:#fff;padding:16px;overflow:auto;transform:translateX(-105%);visibility:hidden;transition:.2s}
 #menu.open{transform:none;visibility:visible;box-shadow:0 0 0 100vmax #0007}#menu button,#menu .file{display:block;width:100%;text-align:left;margin:6px 0}
+#bg.vid{inset:0;background:none;animation:none}#bg video{width:100%;height:100%;object-fit:cover;border-radius:0}
 </style></head><body><div id="bg"></div><header><button id="mb">☰ Menu</button><h1>My Crate</h1></header>
-<nav id="menu"><button id="mx">Close</button><button data-go="home">Home</button><button data-go="rec">Records</button><button data-go="trk">Tracks by BPM</button><button data-go="sets">Set lists</button><hr><p id="nag" hidden>You have changes that aren’t backed up.</p><button id="exp">Save backup</button><label class="file">Restore backup<input type="file" id="imp" accept=".json" hidden></label><label class="file">Choose background<input type="file" id="pic" accept="image/*" hidden></label><button id="nopic">Remove background</button><button id="out">Change token</button></nav><p id="msg" role="status"></p><main id="app"></main>
+<nav id="menu"><button id="mx">Close</button><button data-go="home">Home</button><button data-go="rec">Records</button><button data-go="trk">Tracks by BPM</button><button data-go="sets">Set lists</button><hr><p id="nag" hidden>You have changes that aren’t backed up.</p><button id="exp">Save backup</button><label class="file">Restore backup<input type="file" id="imp" accept=".json" hidden></label><label class="file">Choose background<input type="file" id="pic" accept="image/*,video/mp4" hidden></label><button id="nopic">Remove background</button><button id="out">Change token</button></nav><p id="msg" role="status"></p><main id="app"></main>
 <script>
 const TAGS=[['Low Energy','#1e63d6','#fff'],['Rolling Grooves','#1d8a45','#fff'],['Heavy Sounds','#c92a2a','#fff'],['Hypnotic Sounds','#000','#fff'],['Peak Time/Breaks','#f2c500','#000'],['Closing Tracks','#e75a9b','#000']];
 const $=s=>document.querySelector(s),app=$('#app');
@@ -82,9 +83,16 @@ document.querySelectorAll('[data-go]').forEach(b=>b.onclick=()=>{menu(false);say
 $('#exp').onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify({records:recs,sets})],{type:'application/json'}));a.download='crate-backup.json';a.click();localStorage.removeItem('dirty');$('#nag').hidden=true};
 $('#imp').onchange=async e=>{try{const d=JSON.parse(await e.target.files[0].text()),rr=Array.isArray(d)?d:d.records;if(!Array.isArray(rr))throw 0;if(confirm('Replace your crate with this backup?')){recs=rr;sets=d.sets||[];save();saveSets();localStorage.removeItem('dirty');menu(false);home()}}catch(x){menu(false);say('That is not a crate backup.')}e.target.value=''};
 $('#out').onclick=()=>{menu(false);token='';localStorage.removeItem('token');home()};
-function paint(){const p=localStorage.bg,el=$('#bg');el.classList.toggle('pic',!!p);el.style.backgroundImage=p?`url(${p})`:''}
-$('#pic').onchange=async e=>{try{const im=await createImageBitmap(e.target.files[0]),k=Math.min(1,1280/Math.max(im.width,im.height)),c=document.createElement('canvas');c.width=im.width*k;c.height=im.height*k;c.getContext('2d').drawImage(im,0,0,c.width,c.height);localStorage.bg=c.toDataURL('image/jpeg',.75);paint();menu(false)}catch(x){menu(false);say('Could not use that picture. Try another one.')}e.target.value=''};
-$('#nopic').onclick=()=>{localStorage.removeItem('bg');paint();menu(false)};
+const idb=(mode,fn)=>new Promise((ok,no)=>{const o=indexedDB.open('crate',1);o.onupgradeneeded=()=>o.result.createObjectStore('bg');o.onerror=()=>no(o.error);o.onsuccess=()=>{const tx=o.result.transaction('bg',mode),r=fn(tx.objectStore('bg'));tx.oncomplete=()=>{o.result.close();ok(r.result)};tx.onerror=tx.onabort=()=>no(tx.error)}});
+let vurl;
+async function paint(){const el=$('#bg');let v;try{v=await idb('readonly',t=>t.get('v'))}catch(e){}
+ if(vurl)URL.revokeObjectURL(vurl);vurl='';el.innerHTML='';const p=localStorage.bg;el.classList.toggle('vid',!!v);el.classList.toggle('pic',!v&&!!p);el.style.backgroundImage=!v&&p?`url(${p})`:'';
+ if(v){const m=document.createElement('video');m.muted=m.loop=m.autoplay=m.playsInline=true;m.src=vurl=URL.createObjectURL(v);el.append(m);m.play().catch(()=>{})}}
+$('#pic').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;menu(false);
+ try{if(f.type.startsWith('video/')){if(f.size>50e6)return say('That video is over 50 MB. Choose a shorter or smaller one.');await idb('readwrite',t=>t.put(f,'v'))}
+  else{const im=await createImageBitmap(f),k=Math.min(1,1280/Math.max(im.width,im.height)),c=document.createElement('canvas');c.width=im.width*k;c.height=im.height*k;c.getContext('2d').drawImage(im,0,0,c.width,c.height);localStorage.bg=c.toDataURL('image/jpeg',.75);await idb('readwrite',t=>t.delete('v'))}
+  paint()}catch(x){say('Could not use that file. Try another one.')}};
+$('#nopic').onclick=async()=>{localStorage.removeItem('bg');try{await idb('readwrite',t=>t.delete('v'))}catch(e){}paint();menu(false)};
 paint();
 function list(){
  const filtering=filt.size||lo||hi;let html='',n=0;
@@ -123,7 +131,7 @@ async function scan(){
  try{
   stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment'}});
   $('#res').innerHTML='<video autoplay playsinline muted></video><button id="cx">Cancel</button>';
-  const v=$('video');v.srcObject=stream;$('#cx').onclick=home;
+  const v=$('#res video');v.srcObject=stream;$('#cx').onclick=home;
   const d=new BarcodeDetector({formats:['ean_13','ean_8','upc_a','upc_e']});
   const loop=async()=>{if(!stream)return;try{const [c]=await d.detect(v);if(c){stop();return search(c.rawValue,true)}}catch(e){}setTimeout(loop,300)};loop();
  }catch(e){say('Camera blocked. Allow camera access in Chrome, then try again.')}
