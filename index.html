@@ -14,12 +14,19 @@ input{width:100%}input.s{width:6.5em}hr{border:0;border-top:1px solid var(--line
 #list .rec img{width:100%;height:auto;aspect-ratio:1;padding:8px;background:var(--c,#d4d5da);border-radius:14px;margin-bottom:4px}
 .trk{background:var(--card);border-radius:14px;padding:12px;margin:10px 0}video,iframe{width:100%;border:0;border-radius:14px}iframe{aspect-ratio:16/9}
 #msg{min-height:1.4em;margin:6px 0}small{opacity:.75}
-body::before{content:"";position:fixed;inset:-30%;z-index:-1;background:radial-gradient(circle at 25% 25%,#1e63d655,transparent 28%),radial-gradient(circle at 75% 30%,#e75a9b55,transparent 28%),radial-gradient(circle at 30% 75%,#f2c50066,transparent 28%),radial-gradient(circle at 75% 75%,#1d8a4550,transparent 28%);animation:drift 18s ease-in-out infinite alternate}
+#bg{content:"";position:fixed;inset:-30%;z-index:-1;background:radial-gradient(circle at 25% 25%,#1e63d6bb,transparent 28%),radial-gradient(circle at 75% 30%,#e75a9bbb,transparent 28%),radial-gradient(circle at 30% 75%,#f2c500cc,transparent 28%),radial-gradient(circle at 75% 75%,#1d8a45aa,transparent 28%);animation:drift 18s ease-in-out infinite alternate}
 @keyframes drift{from{transform:translate(-8%,-6%) rotate(0)}to{transform:translate(8%,6%) rotate(50deg)}}
-@media(prefers-reduced-motion:reduce){body::before{animation:none}}
+@media(prefers-reduced-motion:reduce){#bg{animation:none}}
 select{font:inherit;min-height:44px;border-radius:14px;border:1px solid var(--line);background:var(--card);padding:8px;max-width:100%}
 .row{grid-column:1/-1;background:var(--card);border-radius:14px;padding:10px 12px;margin:6px 0;overflow-wrap:anywhere}#nag{background:#fff3b0;border-radius:14px;padding:10px}
-</style></head><body><h1>My Crate</h1><p id="msg" role="status"></p><main id="app"></main>
+#bg.pic{inset:-12%;background-size:cover;background-position:center;animation:pan 24s ease-in-out infinite alternate}
+@keyframes pan{from{transform:scale(1) translate(-4%,-3%)}to{transform:scale(1.18) translate(4%,3%) rotate(3deg)}}
+@media(prefers-reduced-motion:reduce){#bg.pic{animation:none}}
+header{display:flex;align-items:center;gap:10px}header,#app,#msg:not(:empty){background:#f7f7f8cc;border-radius:14px;padding:8px}
+#menu{position:fixed;z-index:3;top:0;bottom:0;left:0;width:250px;background:#fff;padding:16px;overflow:auto;transform:translateX(-105%);visibility:hidden;transition:.2s}
+#menu.open{transform:none;visibility:visible;box-shadow:0 0 0 100vmax #0007}#menu button,#menu .file{display:block;width:100%;text-align:left;margin:6px 0}
+</style></head><body><div id="bg"></div><header><button id="mb">☰ Menu</button><h1>My Crate</h1></header>
+<nav id="menu"><button id="mx">Close</button><button data-go="home">Home</button><button data-go="rec">Records</button><button data-go="trk">Tracks by BPM</button><button data-go="sets">Set lists</button><hr><p id="nag" hidden>You have changes that aren’t backed up.</p><button id="exp">Save backup</button><label class="file">Restore backup<input type="file" id="imp" accept=".json" hidden></label><label class="file">Choose background<input type="file" id="pic" accept="image/*" hidden></label><button id="nopic">Remove background</button><button id="out">Change token</button></nav><p id="msg" role="status"></p><main id="app"></main>
 <script>
 const TAGS=[['Low Energy','#1e63d6','#fff'],['Rolling Grooves','#1d8a45','#fff'],['Heavy Sounds','#c92a2a','#fff'],['Hypnotic Sounds','#000','#fff'],['Peak Time/Breaks','#f2c500','#000'],['Closing Tracks','#e75a9b','#000']];
 const $=s=>document.querySelector(s),app=$('#app');
@@ -36,7 +43,7 @@ const picker=k=>`<select data-add-set="${k}"><option value="">Add to set…</opt
 function wirePickers(){app.querySelectorAll('[data-add-set]').forEach(el=>el.onchange=()=>{let i=el.value;el.value='';
  if(i==='new'){const n=prompt('Name your set')?.trim();if(!n)return;i=sets.push({name:n,items:[]})-1;el.add(new Option(n,i),el.options.length-1)}
  const x=sets[i];if(!x)return;if(x.items.includes(el.dataset.addSet))return say('Already in '+x.name);x.items.push(el.dataset.addSet);saveSets();say('Added to '+x.name)})}
-function setsView(){stop();say('');app.innerHTML='<button id="back">Back to crate</button><h2>Set lists</h2><button id="new">New set</button>'+sets.map((x,i)=>`<div class="row" data-s="${i}" tabindex="0">${esc(x.name)} (${x.items.filter(find).length} tracks)</div>`).join('');
+function setsView(){stop();say('');app.innerHTML='<button id="back">Home</button><h2>Set lists</h2><button id="new">New set</button>'+sets.map((x,i)=>`<div class="row" data-s="${i}" tabindex="0">${esc(x.name)} (${x.items.filter(find).length} tracks)</div>`).join('');
  $('#back').onclick=home;$('#new').onclick=()=>{const n=prompt('Name your set')?.trim();if(n){sets.push({name:n,items:[]});saveSets();setsView()}};
  app.querySelectorAll('[data-s]').forEach(d=>d.onclick=()=>setView(+d.dataset.s))}
 function setView(n){const x=sets[n];x.items=x.items.filter(find);const all=x.items.map(find);
@@ -57,23 +64,33 @@ function home(){
  stop();
  if(!token){app.innerHTML=`<p>Paste your Discogs personal access token. It is saved only on this phone.</p><input id="tk" type="password"><button id="ok">Save token</button>`;
   $('#ok').onclick=()=>{token=$('#tk').value.trim();localStorage.token=token;home()};return}
- app.innerHTML=`<button id="scan">Scan barcode</button><input id="num" placeholder="Barcode, catalogue number or title"><button id="find">Search Discogs</button><button id="man">Add manually</button><div id="res"></div><hr>
- ${localStorage.dirty&&recs.length?'<p id="nag">You have changes that aren’t backed up. Tap “Save backup” below.</p>':''}<button id="vr">Records</button><button id="vt">Tracks by BPM</button><button id="vs">Set lists</button><input id="q" placeholder="Search my crate" value="${esc(q)}"><div>${chips(filt,'data-f')}</div>
- BPM <input class="s" id="lo" type="number" placeholder="from" value="${lo}"> <input class="s" id="hi" type="number" placeholder="to" value="${hi}">
- <div id="list"></div><button id="exp">Save backup</button><label class="file">Restore backup<input type="file" id="imp" accept=".json" hidden></label><button id="out">Change token</button>`;
- $('#scan').onclick=scan;$('#vr').onclick=()=>{view='rec';list()};$('#vt').onclick=()=>{desc=view=='trk'&&!desc;view='trk';list()};$('#vs').onclick=setsView;$('#man').onclick=manual;$('#find').onclick=()=>search($('#num').value.trim());
+ app.innerHTML=`<button id="scan">Scan barcode</button><input id="num" placeholder="Barcode, catalogue number or title"><button id="find">Search Discogs</button><button id="man">Add manually</button><div id="res"></div>`;
+ $('#scan').onclick=scan;$('#man').onclick=manual;$('#find').onclick=()=>search($('#num').value.trim());
+}
+function crate(){
+ stop();
+ app.innerHTML=`<h2>${view=='trk'?'Tracks by BPM':'Records'}</h2>${view=='trk'?'<button id="flip">Flip BPM order</button>':''}<input id="q" placeholder="Search my crate" value="${esc(q)}"><div>${chips(filt,'data-f')}</div>
+ BPM <input class="s" id="lo" type="number" placeholder="from" value="${lo}"> <input class="s" id="hi" type="number" placeholder="to" value="${hi}"><div id="list"></div>`;
+ if(view=='trk')$('#flip').onclick=()=>{desc=!desc;list()};
  $('#q').oninput=e=>{q=e.target.value;list()};$('#lo').oninput=e=>{lo=e.target.value;list()};$('#hi').oninput=e=>{hi=e.target.value;list()};
  app.querySelectorAll('[data-f]').forEach(b=>b.onclick=()=>{const n=TAGS[b.dataset.f][0];filt.has(n)?filt.delete(n):filt.add(n);b.classList.toggle('on');list()});
- $('#exp').onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify({records:recs,sets})],{type:'application/json'}));a.download='crate-backup.json';a.click();localStorage.removeItem('dirty');$('#nag')?.remove()};
- $('#imp').onchange=async e=>{try{const d=JSON.parse(await e.target.files[0].text());const rr=Array.isArray(d)?d:d.records;if(!Array.isArray(rr))throw 0;if(confirm('Replace your crate with this backup?')){recs=rr;sets=d.sets||[];save();saveSets();localStorage.removeItem('dirty');home()}}catch(x){say('That is not a crate backup.')}};
- $('#out').onclick=()=>{token='';localStorage.removeItem('token');home()};
  list();
 }
+const menu=o=>{$('#menu').classList.toggle('open',o);$('#nag').hidden=!(localStorage.dirty&&recs.length)};
+$('#mb').onclick=()=>menu(true);$('#mx').onclick=()=>menu(false);
+document.querySelectorAll('[data-go]').forEach(b=>b.onclick=()=>{menu(false);say('');const p=b.dataset.go;if(p=='home')home();else if(p=='sets')setsView();else{view=p;crate()}scrollTo(0,0)});
+$('#exp').onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify({records:recs,sets})],{type:'application/json'}));a.download='crate-backup.json';a.click();localStorage.removeItem('dirty');$('#nag').hidden=true};
+$('#imp').onchange=async e=>{try{const d=JSON.parse(await e.target.files[0].text()),rr=Array.isArray(d)?d:d.records;if(!Array.isArray(rr))throw 0;if(confirm('Replace your crate with this backup?')){recs=rr;sets=d.sets||[];save();saveSets();localStorage.removeItem('dirty');menu(false);home()}}catch(x){menu(false);say('That is not a crate backup.')}e.target.value=''};
+$('#out').onclick=()=>{menu(false);token='';localStorage.removeItem('token');home()};
+function paint(){const p=localStorage.bg,el=$('#bg');el.classList.toggle('pic',!!p);el.style.backgroundImage=p?`url(${p})`:''}
+$('#pic').onchange=async e=>{try{const im=await createImageBitmap(e.target.files[0]),k=Math.min(1,1280/Math.max(im.width,im.height)),c=document.createElement('canvas');c.width=im.width*k;c.height=im.height*k;c.getContext('2d').drawImage(im,0,0,c.width,c.height);localStorage.bg=c.toDataURL('image/jpeg',.75);paint();menu(false)}catch(x){menu(false);say('Could not use that picture. Try another one.')}e.target.value=''};
+$('#nopic').onclick=()=>{localStorage.removeItem('bg');paint();menu(false)};
+paint();
 function list(){
  const filtering=filt.size||lo||hi;let html='',n=0;
  if(view=='trk'){const rows=[];for(const r of recs)r.tracks.forEach((t,i)=>{if(q&&!(r.title+' '+r.catno+' '+t.title+' '+(t.note||'')).toLowerCase().includes(q.toLowerCase()))return;if((filt.size&&!t.tags.some(x=>filt.has(x)))||(lo&&!(t.bpm>=+lo))||(hi&&!(t.bpm&&t.bpm<=+hi)))return;rows.push({r,t,k:r.id+':'+i})});
   rows.sort((a,b)=>!a.t.bpm-!b.t.bpm||(desc?b.t.bpm-a.t.bpm:a.t.bpm-b.t.bpm));
-  $('#list').innerHTML=`<p>${rows.length} tracks, ${desc?'fastest':'slowest'} first (tap “Tracks by BPM” to flip)</p>`+rows.map(({r,t,k})=>`<div class="row"><b>${t.bpm||'?'} BPM</b> ${esc(t.title||t.pos)}<br><small data-id="${r.id}">${esc(r.title)}, ${esc(t.pos)} (open)</small><br>${picker(k)}</div>`).join('');
+  $('#list').innerHTML=`<p>${rows.length} tracks, ${desc?'fastest':'slowest'} first </p>`+rows.map(({r,t,k})=>`<div class="row"><b>${t.bpm||'?'} BPM</b> ${esc(t.title||t.pos)}<br><small data-id="${r.id}">${esc(r.title)}, ${esc(t.pos)} (open)</small><br>${picker(k)}</div>`).join('');
   $('#list').querySelectorAll('[data-id]').forEach(d=>d.onclick=()=>open_(+d.dataset.id));wirePickers();return}
  for(const r of recs){
   const all=(r.title+' '+r.catno+' '+r.label+' '+r.tracks.map(t=>t.title).join(' ')).toLowerCase();
@@ -89,7 +106,7 @@ function list(){
 const DISC='data:image/svg+xml,'+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><circle cx="50" cy="50" r="48" fill="#222"/><circle cx="50" cy="50" r="17" fill="#fff"/><circle cx="50" cy="50" r="3" fill="#222"/></svg>');
 function manual(){
  stop();say('');
- app.innerHTML=`<button id="back">Back to crate</button><h2>Add manually</h2><label>Title (or a note such as "white label, red stamp")<input id="mt"></label><label>Label (optional)<input id="ml"></label><label>Catalogue number (optional)<input id="mc"></label><label>Tracks, one per line, for example "A1 Untitled"<textarea id="mk" rows="5">A1\nB1</textarea></label><button id="ms">Add to crate</button>`;
+ app.innerHTML=`<button id="back">Home</button><h2>Add manually</h2><label>Title (or a note such as "white label, red stamp")<input id="mt"></label><label>Label (optional)<input id="ml"></label><label>Catalogue number (optional)<input id="mc"></label><label>Tracks, one per line, for example "A1 Untitled"<textarea id="mk" rows="5">A1\nB1</textarea></label><button id="ms">Add to crate</button>`;
  $('#back').onclick=home;
  $('#ms').onclick=()=>{
   const title=$('#mt').value.trim();if(!title)return say('Type a title first.');
@@ -135,15 +152,15 @@ async function add(id,s){
 }
 function open_(id){
  stop();const r=recs.find(r=>r.id==id);let v=0;
- app.innerHTML=`<button id="back">Back to crate</button><h2>${esc(r.title)}</h2><div id="pl"></div><input id="spot" placeholder="Where is it stored? e.g. shelf 2" value="${esc(r.spot)}">`+
+ app.innerHTML=`<button id="back">Back to list</button><h2>${esc(r.title)}</h2><div id="pl"></div><input id="spot" placeholder="Where is it stored? e.g. shelf 2" value="${esc(r.spot)}">`+
  r.tracks.map((t,i)=>`<div class="trk" data-i="${i}"><b>${esc(t.pos)} ${esc(t.title)}</b><br>BPM <input class="s" type="number" value="${t.bpm}"><button class="tp">Tap tempo</button><div>${chips(new Set(t.tags),'data-t')}</div><input class="nt" placeholder="Note, e.g. long intro" value="${esc(t.note)}">${picker(r.id+':'+i)}</div>`).join('')+'<button id="del">Remove record</button>';
  const play=()=>{const vid=r.videos[v],m=vid?.uri.match(/(?:v=|youtu\.be\/)([\w-]{11})/);
   $('#pl').innerHTML=m?`<iframe src="https://www.youtube.com/embed/${m[1]}" allow="encrypted-media;fullscreen" title="Player"></iframe><small>${esc(vid.title)} (${v+1} of ${r.videos.length})</small><br><button id="pv">Previous</button><button id="nx">Next</button>`:'<p>No video for this one.</p>';
   if(m){const go=n=>{v=(v+n+r.videos.length)%r.videos.length;play()};$('#pv').onclick=()=>go(-1);$('#nx').onclick=()=>go(1)}};
  play();scrollTo(0,0);
  if(!r.hd)api('/releases/'+id).then(x=>{if(x.images?.[0]?.uri){r.thumb=x.images[0].uri;r.hd=1;save()}}).catch(()=>{});
- $('#back').onclick=()=>{say('');home()};
- $('#del').onclick=()=>{if(confirm('Remove this record and its tags?')){recs=recs.filter(x=>x!==r);save();home()}};
+ $('#back').onclick=()=>{say('');view=='rec'||view=='trk'?crate():home()};
+ $('#del').onclick=()=>{if(confirm('Remove this record and its tags?')){recs=recs.filter(x=>x!==r);save();crate()}};
  $('#spot').oninput=e=>{r.spot=e.target.value;save()};wirePickers();
  app.querySelectorAll('.trk').forEach(el=>{el.querySelector('.nt').oninput=e=>{r.tracks[el.dataset.i].note=e.target.value;save()};const t=r.tracks[el.dataset.i],inp=el.querySelector('input'),key=id+':'+el.dataset.i;
   inp.oninput=()=>{t.bpm=inp.value?+inp.value:'';save()};
