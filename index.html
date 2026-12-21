@@ -26,6 +26,7 @@ header{display:flex;align-items:center;gap:10px}header,#app,#msg:not(:empty){bac
 #menu{position:fixed;z-index:3;top:0;bottom:0;left:0;width:250px;background:#fff;padding:16px;overflow:auto;transform:translateX(-105%);visibility:hidden;transition:.2s}
 #menu.open{transform:none;visibility:visible;box-shadow:0 0 0 100vmax #0007}#menu button,#menu .file{display:block;width:100%;text-align:left;margin:6px 0}
 #bg.vid{inset:0;background:none;animation:none}#bg video{width:100%;height:100%;object-fit:cover;border-radius:0}
+.gen{border-radius:22px;border:2px solid var(--ink)}.gen.on{background:var(--ink);color:#fff}
 </style></head><body><div id="bg"></div><header><button id="mb">☰ Menu</button><h1>My Crate</h1></header>
 <nav id="menu"><button id="mx">Close</button><button data-go="home">Home</button><button data-go="rec">Records</button><button data-go="trk">Tracks by BPM</button><button data-go="sets">Set lists</button><hr><p id="nag" hidden>You have changes that aren’t backed up.</p><button id="exp">Save backup</button><label class="file">Restore backup<input type="file" id="imp" accept=".json" hidden></label><label class="file">Choose background<input type="file" id="pic" accept="image/*,video/mp4" hidden></label><button id="nopic">Remove background</button><button id="out">Change token</button></nav><p id="msg" role="status"></p><main id="app"></main>
 <script>
@@ -51,7 +52,11 @@ function setView(n){const x=sets[n];x.items=x.items.filter(find);const all=x.ite
  app.innerHTML=`<button id="back">All sets</button><h2>${esc(x.name)}</h2>`+(all.length?'':'<p>Add tracks from the Tracks view or from a record.</p>')+all.map(({r,t},i)=>`<div class="row">${i+1}. <b>${esc(t.title||t.pos)}</b><br><small>${esc(r.title)}, ${esc(t.pos)}</small><br>${t.bpm?t.bpm+' BPM':'No BPM yet'} ${esc(t.note)}<br><button data-m="${i},-1">Up</button><button data-m="${i},1">Down</button><button data-m="${i},0">Remove</button></div>`).join('')+'<h2>Records to pack</h2>'+[...new Set(all.map(a=>a.r))].map(r=>`<div class="row">${esc(r.title)} <small>${esc(r.spot)}</small></div>`).join('')+'<button id="ds">Delete set</button>';
  $('#back').onclick=setsView;$('#ds').onclick=()=>{if(confirm('Delete this set?')){sets.splice(n,1);saveSets();setsView()}};
  app.querySelectorAll('[data-m]').forEach(b=>b.onclick=()=>{const [i,d]=b.dataset.m.split(',').map(Number),[k]=x.items.splice(i,1);if(d)x.items.splice(i+d<0?0:i+d,0,k);saveSets();setView(n)})}
-let filt=new Set(),q='',lo='',hi='',stream=null,taps={};
+let filt=new Set(),q='',lo='',hi='',stream=null,taps={},gf=new Set();
+const GENRES=['Techno','Jungle/DnB/Breakbeat','House','Electro'];
+const gchips=(on,attr)=>GENRES.map((n,i)=>`<button class="gen ${on.has(n)?'on':''}" ${attr}="${i}">${n}</button>`).join('');
+const gm=(r,t)=>!gf.size||[...(r.genres||[]),...(t.genres||[])].some(x=>gf.has(x));
+const flip=(a,n)=>a.includes(n)?a.filter(x=>x!=n):[...a,n];
 
 async function api(path,p={}){
  const u=new URL('https://api.discogs.com'+path);for(const k in p)u.searchParams.set(k,p[k]);u.searchParams.set('token',token);
@@ -70,11 +75,12 @@ function home(){
 }
 function crate(){
  stop();
- app.innerHTML=`<h2>${view=='trk'?'Tracks by BPM':'Records'}</h2>${view=='trk'?'<button id="flip">Flip BPM order</button>':''}<input id="q" placeholder="Search my crate" value="${esc(q)}"><div>${chips(filt,'data-f')}</div>
+ app.innerHTML=`<h2>${view=='trk'?'Tracks by BPM':'Records'}</h2>${view=='trk'?'<button id="flip">Flip BPM order</button>':''}<input id="q" placeholder="Search my crate" value="${esc(q)}"><div>${chips(filt,'data-f')}</div><div>${gchips(gf,'data-g')}</div>
  BPM <input class="s" id="lo" type="number" placeholder="from" value="${lo}"> <input class="s" id="hi" type="number" placeholder="to" value="${hi}"><div id="list"></div>`;
  if(view=='trk')$('#flip').onclick=()=>{desc=!desc;list()};
  $('#q').oninput=e=>{q=e.target.value;list()};$('#lo').oninput=e=>{lo=e.target.value;list()};$('#hi').oninput=e=>{hi=e.target.value;list()};
  app.querySelectorAll('[data-f]').forEach(b=>b.onclick=()=>{const n=TAGS[b.dataset.f][0];filt.has(n)?filt.delete(n):filt.add(n);b.classList.toggle('on');list()});
+ app.querySelectorAll('[data-g]').forEach(b=>b.onclick=()=>{const n=GENRES[b.dataset.g];gf.has(n)?gf.delete(n):gf.add(n);b.classList.toggle('on');list()});
  list();
 }
 const menu=o=>{$('#menu').classList.toggle('open',o);$('#nag').hidden=!(localStorage.dirty&&recs.length)};
@@ -95,15 +101,15 @@ $('#pic').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)r
 $('#nopic').onclick=async()=>{localStorage.removeItem('bg');try{await idb('readwrite',t=>t.delete('v'))}catch(e){}paint();menu(false)};
 paint();
 function list(){
- const filtering=filt.size||lo||hi;let html='',n=0;
- if(view=='trk'){const rows=[];for(const r of recs)r.tracks.forEach((t,i)=>{if(q&&!(r.title+' '+r.catno+' '+t.title+' '+(t.note||'')).toLowerCase().includes(q.toLowerCase()))return;if((filt.size&&!t.tags.some(x=>filt.has(x)))||(lo&&!(t.bpm>=+lo))||(hi&&!(t.bpm&&t.bpm<=+hi)))return;rows.push({r,t,k:r.id+':'+i})});
+ const filtering=filt.size||gf.size||lo||hi;let html='',n=0;
+ if(view=='trk'){const rows=[];for(const r of recs)r.tracks.forEach((t,i)=>{if(q&&!(r.title+' '+r.catno+' '+t.title+' '+(t.note||'')).toLowerCase().includes(q.toLowerCase()))return;if(!gm(r,t)||(filt.size&&!t.tags.some(x=>filt.has(x)))||(lo&&!(t.bpm>=+lo))||(hi&&!(t.bpm&&t.bpm<=+hi)))return;rows.push({r,t,k:r.id+':'+i})});
   rows.sort((a,b)=>!a.t.bpm-!b.t.bpm||(desc?b.t.bpm-a.t.bpm:a.t.bpm-b.t.bpm));
   $('#list').innerHTML=`<p>${rows.length} tracks, ${desc?'fastest':'slowest'} first </p>`+rows.map(({r,t,k})=>`<div class="row"><b>${t.bpm||'?'} BPM</b> ${esc(t.title||t.pos)}<br><small data-id="${r.id}">${esc(r.title)}, ${esc(t.pos)} (open)</small><br>${picker(k)}</div>`).join('');
   $('#list').querySelectorAll('[data-id]').forEach(d=>d.onclick=()=>open_(+d.dataset.id));wirePickers();return}
  for(const r of recs){
   const all=(r.title+' '+r.catno+' '+r.label+' '+r.tracks.map(t=>t.title).join(' ')).toLowerCase();
   if(q&&!all.includes(q.toLowerCase()))continue;
-  const hits=r.tracks.filter(t=>(!filt.size||t.tags.some(x=>filt.has(x)))&&(!lo||t.bpm>=+lo)&&(!hi||(t.bpm&&t.bpm<=+hi)));
+  const hits=r.tracks.filter(t=>gm(r,t)&&(!filt.size||t.tags.some(x=>filt.has(x)))&&(!lo||t.bpm>=+lo)&&(!hi||(t.bpm&&t.bpm<=+hi)));
   if(filtering&&!hits.length)continue;n++;
   const tg=TAGS.find(g=>r.tracks.some(t=>t.tags.includes(g[0])));
   html+=`<div class="rec" style="--c:${tg?tg[1]:'#d4d5da'}" data-id="${r.id}" tabindex="0"><img src="${esc(r.thumb)}" alt=""><div><b>${esc(r.title)}</b><br><small>${esc(r.label)} ${esc(r.catno)}</small>${filtering?hits.map(t=>`<br>${esc(t.pos)} ${esc(t.title)} ${t.bpm?'('+t.bpm+' BPM)':''}`).join(''):''}</div></div>`;
@@ -160,8 +166,8 @@ async function add(id,s){
 }
 function open_(id){
  stop();const r=recs.find(r=>r.id==id);let v=0;
- app.innerHTML=`<button id="back">Back to list</button><h2>${esc(r.title)}</h2><div id="pl"></div><input id="spot" placeholder="Where is it stored? e.g. shelf 2" value="${esc(r.spot)}">`+
- r.tracks.map((t,i)=>`<div class="trk" data-i="${i}"><b>${esc(t.pos)} ${esc(t.title)}</b><br>BPM <input class="s" type="number" value="${t.bpm}"><button class="tp">Tap tempo</button><div>${chips(new Set(t.tags),'data-t')}</div><input class="nt" placeholder="Note, e.g. long intro" value="${esc(t.note)}">${picker(r.id+':'+i)}</div>`).join('')+'<button id="del">Remove record</button>';
+ app.innerHTML=`<button id="back">Back to list</button><h2>${esc(r.title)}</h2><div id="pl"></div><input id="spot" placeholder="Where is it stored? e.g. shelf 2" value="${esc(r.spot)}"><p>Record genre</p><div>${gchips(new Set(r.genres),'data-rg')}</div>`+
+ r.tracks.map((t,i)=>`<div class="trk" data-i="${i}"><b>${esc(t.pos)} ${esc(t.title)}</b><br>BPM <input class="s" type="number" value="${t.bpm}"><button class="tp">Tap tempo</button><div>${chips(new Set(t.tags),'data-t')}</div><div>${gchips(new Set(t.genres),'data-tg')}</div><input class="nt" placeholder="Note, e.g. long intro" value="${esc(t.note)}">${picker(r.id+':'+i)}</div>`).join('')+'<button id="del">Remove record</button>';
  const play=()=>{const vid=r.videos[v],m=vid?.uri.match(/(?:v=|youtu\.be\/)([\w-]{11})/);
   $('#pl').innerHTML=m?`<iframe src="https://www.youtube.com/embed/${m[1]}" allow="encrypted-media;fullscreen" title="Player"></iframe><small>${esc(vid.title)} (${v+1} of ${r.videos.length})</small><br><button id="pv">Previous</button><button id="nx">Next</button>`:'<p>No video for this one.</p>';
   if(m){const go=n=>{v=(v+n+r.videos.length)%r.videos.length;play()};$('#pv').onclick=()=>go(-1);$('#nx').onclick=()=>go(1)}};
@@ -169,12 +175,12 @@ function open_(id){
  if(!r.hd)api('/releases/'+id).then(x=>{if(x.images?.[0]?.uri){r.thumb=x.images[0].uri;r.hd=1;save()}}).catch(()=>{});
  $('#back').onclick=()=>{say('');view=='rec'||view=='trk'?crate():home()};
  $('#del').onclick=()=>{if(confirm('Remove this record and its tags?')){recs=recs.filter(x=>x!==r);save();crate()}};
- $('#spot').oninput=e=>{r.spot=e.target.value;save()};wirePickers();
+ $('#spot').oninput=e=>{r.spot=e.target.value;save()};app.querySelectorAll('[data-rg]').forEach(b=>b.onclick=()=>{r.genres=flip(r.genres||[],GENRES[b.dataset.rg]);b.classList.toggle('on');save()});wirePickers();
  app.querySelectorAll('.trk').forEach(el=>{el.querySelector('.nt').oninput=e=>{r.tracks[el.dataset.i].note=e.target.value;save()};const t=r.tracks[el.dataset.i],inp=el.querySelector('input'),key=id+':'+el.dataset.i;
   inp.oninput=()=>{t.bpm=inp.value?+inp.value:'';save()};
   el.querySelector('.tp').onclick=()=>{const now=performance.now();let a=taps[key]||[];if(a.length&&now-a[a.length-1]>2000)a=[];a.push(now);taps[key]=a;
    if(a.length>3){t.bpm=Math.round(60000*(a.length-1)/(now-a[0]));inp.value=t.bpm;save()}else say('Keep tapping on the beat.')};
-  el.querySelectorAll('[data-t]').forEach(b=>b.onclick=()=>{const n=TAGS[b.dataset.t][0];t.tags=t.tags.includes(n)?t.tags.filter(x=>x!=n):[...t.tags,n];b.classList.toggle('on');save()});
+  el.querySelectorAll('[data-tg]').forEach(b=>b.onclick=()=>{t.genres=flip(t.genres||[],GENRES[b.dataset.tg]);b.classList.toggle('on');save()});el.querySelectorAll('[data-t]').forEach(b=>b.onclick=()=>{const n=TAGS[b.dataset.t][0];t.tags=t.tags.includes(n)?t.tags.filter(x=>x!=n):[...t.tags,n];b.classList.toggle('on');save()});
  });
 }
 home();
